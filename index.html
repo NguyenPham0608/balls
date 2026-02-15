@@ -103,6 +103,13 @@
         let lastBrushPos = null;
 
         const BRUSH_RADIUS = 10;
+        const BALL_RADIUS = 25;
+
+        let ballImage = new Image();
+        let useImage = false;
+        ballImage.onload = () => { useImage = true; };
+        ballImage.onerror = () => { useImage = false; };
+        ballImage.src = 'image.png';
 
         function setMode(mode) {
             currentMode = mode;
@@ -218,11 +225,23 @@
         });
 
         function spawnBall(x, y) {
-            const ball = Bodies.circle(x, y, 25, {
+            const options = {
                 restitution: 0.9,
                 friction: 0,
-                render: { fillStyle: '#ff4757' }
-            });
+                render: {}
+            };
+
+            if (useImage) {
+                options.render.sprite = {
+                    texture: 'image.png',
+                    xScale: (BALL_RADIUS * 2) / ballImage.width,
+                    yScale: (BALL_RADIUS * 2) / ballImage.height
+                };
+            } else {
+                options.render.fillStyle = '#ff4757';
+            }
+
+            const ball = Bodies.circle(x, y, BALL_RADIUS, options);
             Composite.add(world, ball);
         }
 
