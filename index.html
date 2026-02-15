@@ -76,7 +76,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 
     <script>
-        const { Engine, Render, Runner, Bodies, Composite, Events, Vector } = Matter;
+        const { Engine, Render, Runner, Bodies, Composite, Events, Vector, Body } = Matter;
 
         const engine = Engine.create();
         engine.world.gravity.y = 0.5;
@@ -94,6 +94,64 @@
 
         Render.run(render);
         Runner.run(Runner.create(), engine);
+
+        // --- AUDIO ENGINE ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let knockBuffer = null;
+
+        async function loadSound(url) {
+            try {
+                const response = await fetch(url);
+                const arrayBuffer = await response.arrayBuffer();
+                knockBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            } catch (e) {
+                console.warn("Audio file not found or failed to load:", url);
+            }
+        }
+        loadSound('knock3.wav');
+
+        function playKnock(intensity) {
+            if (!knockBuffer || audioCtx.state === 'suspended') return;
+            const source = audioCtx.createBufferSource();
+            source.buffer = knockBuffer;
+            const gainNode = audioCtx.createGain();
+
+            // Normalize volume: 0.1 is threshold, 10 is max impact
+            const volume = Math.min(Math.max((intensity - 0.5) / 10, 0), 1);
+            if (volume <= 0) return;
+
+            gainNode.gain.value = volume;
+            source.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            source.start(0);
+        }
+
+        // Resume audio context on user interaction
+        window.addEventListener('mousedown', () => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }, { once: true });
+
+        // Collision Sound Trigger
+        Events.on(engine, 'collisionStart', (event) => {
+            event.pairs.forEach((pair) => {
+                const vA = pair.bodyA.velocity;
+                const vB = pair.bodyB.velocity;
+                // Focus on vertical velocity difference for "bouncing" feel
+                const relVelY = Math.abs(vA.y - vB.y);
+                if (relVelY > 3.5) { // Threshold to ignore tiny vibrations/rolling
+                    playKnock(relVelY);
+                }
+            });
+        });
+
+        // Manual rotation based on horizontal velocity
+        Events.on(engine, 'afterUpdate', () => {
+            Composite.allBodies(world).forEach(body => {
+                if (body.label !== 'terrain' && !body.isStatic && body.circleRadius) {
+                    Body.setAngle(body, body.angle + body.velocity.x / body.circleRadius);
+                }
+            });
+        });
 
         let currentMode = 'spawn';
         let isDrawingLine = false;
